@@ -1,0 +1,78 @@
+---
+
+- hosts: all
+  become: true
+  pre_tasks:
+  
+  - name: install updates
+    tags: always
+    apt:
+      update_cache: yes
+    when: ansible_facts["distribution"] == "Ubuntu"
+
+- hosts: all
+  become: true
+  tasks:
+
+  - name: add ssh key for simone
+    tags: always
+    authorized_key:
+      user: simone
+      key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM0MwWnl2yVX8qsL03/MufLq9TLgldyKLC2FmTEboKaz luka@ubuntu.com"
+
+- hosts: web_server
+  become: true
+  tasks:
+
+  - name: intall apache and php for ubuntu
+    tags: apache,apache2,ubuntu
+    apt:
+      name:
+        - apache2
+        - libapache2-mod-php
+      state: latest
+    when: ansible_facts["distribution"] == "Ubuntu"
+
+  - name: change e-mail address for admin
+    tags: apache, ubuntu
+    lineinfile:
+      path: /etc/apache2/conf-available/serveradmin.conf
+      regexp: '^ServerAdmin'
+      line: ServerAdmin Luka@somewhere.com
+    register: apache_admin_state
+
+  - name: restart apache
+    tags: apache,ubuntu
+    service:
+      name: apache2
+      state: restarted
+    when: apache_admin_state.changed
+
+  - name: copy default html file for site
+    tags: apache,apache2
+    copy:
+      src: default_page.html
+      dest: /var/www/html/index.html
+      owner: root
+      group: root
+      mode: 0644
+
+  - name: start apache
+    tags: apache,ubuntu
+    service:
+      name: apache2
+      state: started
+      enabled: yes
+
+  - name: install unzip
+    package:
+      name: unzip
+
+  - name: install terraform
+    unarchive:
+      src: https://releases.hashicorp.com/terraform/1.14.1/terraform_1.14.1_linux_arm64.zip
+      dest: /usr/local/bin
+      remote_src: yes
+      mode: 0755
+      owner: root
+      group: root
